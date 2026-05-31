@@ -8,5 +8,7 @@ Dockerfile
 docker-compose.yml
 LOCAL_PRIVATE_RUN.md
 README.md
+run-local-private.sh
+scripts
 flake.lock
 flake.nix

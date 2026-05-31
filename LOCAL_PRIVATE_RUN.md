@@ -12,6 +12,24 @@ External links in the UI point to GitHub, Creative Commons, and the archived Swi
 
 ## Local Docker build
 
+For normal local use, run:
+
+```bash
+./run-local-private.sh
+```
+
+The script creates the internal Docker network if needed, builds `swim-data-analyser:local` if it is missing, and starts the app at `http://127.0.0.1:8080`.
+
+Useful options:
+
+```bash
+./run-local-private.sh --build   # force rebuild and run
+./run-local-private.sh --status  # show container status
+./run-local-private.sh --stop    # stop and remove the container
+```
+
+Manual build:
+
 ```bash
 docker build -t swim-data-analyser:local .
 ```

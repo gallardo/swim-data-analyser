@@ -1,0 +1,14 @@
+services:
+  swim-data-analyser:
+    image: swim-data-analyser:local
+    build:
+      context: .
+    ports:
+      - "127.0.0.1:8080:80"
+    networks:
+      - swim-isolated
+    restart: unless-stopped
+
+networks:
+  swim-isolated:
+    internal: true

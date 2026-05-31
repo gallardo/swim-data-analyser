@@ -2,9 +2,17 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'child_process';
 
-// Get Git info
-const commitHash = execSync('git rev-parse --short HEAD').toString().trim();
-const appVersion = execSync('git describe --tags --always').toString().trim();
+function commandOutput(command, fallback) {
+  try {
+    return execSync(command, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return fallback;
+  }
+}
+
+// Get Git info when available. Docker builds intentionally exclude .git.
+const commitHash = process.env.GIT_COMMIT || commandOutput('git rev-parse --short HEAD', 'local');
+const appVersion = process.env.APP_VERSION || commandOutput('git describe --tags --always', commitHash);
 
 export default defineConfig({
   define: {

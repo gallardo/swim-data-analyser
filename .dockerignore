@@ -1,0 +1,12 @@
+.git
+.github
+.envrc
+node_modules
+dist
+npm-debug.log*
+Dockerfile
+docker-compose.yml
+LOCAL_PRIVATE_RUN.md
+README.md
+flake.lock
+flake.nix

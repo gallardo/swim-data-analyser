@@ -50,7 +50,15 @@ docker stop swim-data-analyser
 
 ## Verify container isolation
 
-The runtime image intentionally does not include tools such as `curl`, `wget`, or `ping`. You can verify the Docker network itself by attaching a temporary Alpine container to the same internal network:
+Run the automated smoke test:
+
+```bash
+./scripts/smoke-test.sh
+```
+
+It builds a temporary image, starts the app on `127.0.0.1:8080`, checks the CSP header, checks that the final image does not contain Node build artifacts, and verifies that the running container cannot reach `https://example.com` while attached to an internal Docker network.
+
+The runtime image is not intended to be a diagnostics environment. If you want to verify the Docker network independently of the app image, attach a temporary Alpine container to the same internal network:
 
 ```bash
 docker run --rm --network swim-isolated alpine:3.20 \

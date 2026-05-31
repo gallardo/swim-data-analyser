@@ -69,6 +69,14 @@ has_expected_port_binding() {
   [ "$(port_binding)" = "$HOST:$PORT" ]
 }
 
+ensure_host_port_available() {
+  if command -v lsof >/dev/null 2>&1; then
+    if lsof -nP -iTCP@"$HOST":"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+      fail "$HOST:$PORT is already in use. Stop the process using it, or run with another port, for example: PORT=8081 ./run-local-private.sh"
+    fi
+  fi
+}
+
 ensure_internal_network() {
   if docker network inspect "$NETWORK" >/dev/null 2>&1; then
     [ "$(docker network inspect -f '{{.Internal}}' "$NETWORK")" = "true" ] \
@@ -235,12 +243,17 @@ if proxy_exists; then
   docker rm "$PROXY_CONTAINER" >/dev/null
 fi
 
+ensure_host_port_available
+
 log "Starting app container on internal network: $NETWORK"
 docker run -d \
   --name "$CONTAINER" \
   --network "$NETWORK" \
   "$IMAGE" >/dev/null
 
-start_proxy
+if ! start_proxy; then
+  docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+  fail "could not start localhost proxy on $HOST:$PORT. The port may already be in use; try PORT=8081 ./run-local-private.sh"
+fi
 
 log "Ready: http://$HOST:$PORT"

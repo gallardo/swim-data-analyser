@@ -35,6 +35,12 @@ Useful options:
 ./run-local-private.sh --stop    # stop and remove the container
 ```
 
+If port 8080 is already in use, choose another local port:
+
+```bash
+PORT=8081 ./run-local-private.sh
+```
+
 Manual build:
 
 ```bash

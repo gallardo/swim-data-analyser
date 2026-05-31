@@ -20,6 +20,13 @@ For normal local use, run:
 
 The script creates the internal Docker network if needed, builds `swim-data-analyser:local` if it is missing, and starts the app at `http://127.0.0.1:8080`.
 
+It runs two containers:
+
+- `swim-data-analyser`: the static nginx app, attached only to the internal Docker network.
+- `swim-data-analyser-proxy`: a local nginx proxy that publishes `127.0.0.1:8080` and forwards requests to the app through the internal network.
+
+This split is intentional. Some Docker runtimes do not publish host ports from containers attached directly to an `internal` bridge network.
+
 Useful options:
 
 ```bash
@@ -47,11 +54,35 @@ docker network create --internal swim-isolated
 Run the app bound only to localhost:
 
 ```bash
-docker run --rm \
+docker run -d \
   --name swim-data-analyser \
   --network swim-isolated \
-  -p 127.0.0.1:8080:80 \
   swim-data-analyser:local
+
+cat > /tmp/swim-data-analyser-proxy.conf <<'EOF'
+server {
+    listen 80;
+    server_name _;
+
+    location / {
+        resolver 127.0.0.11 valid=10s ipv6=off;
+        set $upstream http://swim-data-analyser:80;
+        proxy_pass $upstream;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+EOF
+
+docker run -d \
+  --name swim-data-analyser-proxy \
+  --network bridge \
+  -p 127.0.0.1:8080:80 \
+  -v /tmp/swim-data-analyser-proxy.conf:/etc/nginx/conf.d/default.conf:ro \
+  nginx:1.27-alpine
+
+docker network connect swim-isolated swim-data-analyser-proxy
 ```
 
 Open:
@@ -63,6 +94,7 @@ http://127.0.0.1:8080
 Stop it with `Ctrl+C`, or from another terminal:
 
 ```bash
+docker rm -f swim-data-analyser-proxy
 docker stop swim-data-analyser
 ```
 
@@ -74,7 +106,7 @@ Run the automated smoke test:
 ./scripts/smoke-test.sh
 ```
 
-It builds a temporary image, starts the app on `127.0.0.1:8080`, checks the CSP header, checks that the final image does not contain Node build artifacts, and verifies that the running container cannot reach `https://example.com` while attached to an internal Docker network.
+It builds a temporary image, starts the app on `127.0.0.1:18080`, checks the CSP header, checks that the final image does not contain Node build artifacts, and verifies that the app container cannot reach `https://example.com` while attached to an internal Docker network.
 
 The runtime image is not intended to be a diagnostics environment. If you want to verify the Docker network independently of the app image, attach a temporary Alpine container to the same internal network:
 

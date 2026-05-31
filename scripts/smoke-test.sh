@@ -8,16 +8,15 @@ else
   REMOVE_IMAGE=1
 fi
 HOST="${HOST:-127.0.0.1}"
-PORT="${PORT:-8080}"
+PORT="${PORT:-18080}"
 NETWORK="${NETWORK:-swim-isolated-smoke-$$}"
 CONTAINER="${CONTAINER:-swim-data-analyser-smoke-$$}"
-CREATED_NETWORK=0
+PROXY_CONTAINER="${PROXY_CONTAINER:-${CONTAINER}-proxy}"
 
 cleanup() {
-  docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
-  if [ "$CREATED_NETWORK" = "1" ]; then
-    docker network rm "$NETWORK" >/dev/null 2>&1 || true
-  fi
+  IMAGE="$IMAGE" CONTAINER="$CONTAINER" PROXY_CONTAINER="$PROXY_CONTAINER" NETWORK="$NETWORK" HOST="$HOST" PORT="$PORT" \
+    ./run-local-private.sh --stop >/dev/null 2>&1 || true
+  docker network rm "$NETWORK" >/dev/null 2>&1 || true
   if [ "$REMOVE_IMAGE" = "1" ]; then
     docker rmi "$IMAGE" >/dev/null 2>&1 || true
   fi
@@ -46,25 +45,9 @@ wait_for_http() {
   return 1
 }
 
-log "Building $IMAGE"
-docker build -t "$IMAGE" .
-if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
-  log "Build result was not loaded into Docker; retrying with DOCKER_BUILDKIT=0"
-  DOCKER_BUILDKIT=0 docker build -t "$IMAGE" .
-fi
-docker image inspect "$IMAGE" >/dev/null 2>&1 \
-  || fail "built image $IMAGE is not available to docker run"
-
-log "Creating internal Docker network $NETWORK"
-docker network create --internal "$NETWORK" >/dev/null
-CREATED_NETWORK=1
-
-log "Starting container on http://$HOST:$PORT"
-docker run -d \
-  --name "$CONTAINER" \
-  --network "$NETWORK" \
-  -p "$HOST:$PORT:80" \
-  "$IMAGE" >/dev/null
+log "Building and starting app on http://$HOST:$PORT"
+IMAGE="$IMAGE" CONTAINER="$CONTAINER" PROXY_CONTAINER="$PROXY_CONTAINER" NETWORK="$NETWORK" HOST="$HOST" PORT="$PORT" \
+  ./run-local-private.sh --build
 
 wait_for_http || fail "app did not respond on http://$HOST:$PORT"
 
@@ -77,8 +60,8 @@ curl -fsSI "http://$HOST:$PORT/" | grep -qi "Content-Security-Policy:.*connect-s
   || fail "Content-Security-Policy with connect-src 'self' not found"
 
 log "Checking localhost-only port binding"
-docker port "$CONTAINER" 80/tcp | grep -q "^$HOST:$PORT$" \
-  || fail "container is not bound to $HOST:$PORT"
+docker port "$PROXY_CONTAINER" 80/tcp | grep -q "^$HOST:$PORT$" \
+  || fail "proxy container is not bound to $HOST:$PORT"
 
 log "Checking final image does not contain Node build artifacts"
 docker exec "$CONTAINER" sh -c \
@@ -88,6 +71,6 @@ docker exec "$CONTAINER" sh -c \
 log "Checking container egress is blocked by the internal network"
 docker exec "$CONTAINER" sh -c \
   'command -v wget >/dev/null 2>&1 && ! wget -T 5 -O- https://example.com >/dev/null 2>&1' \
-  || fail "container could reach https://example.com, or wget is missing from the runtime image"
+  || fail "app container could reach https://example.com, or wget is missing from the runtime image"
 
 log "Smoke test passed"
